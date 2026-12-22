@@ -1,0 +1,39 @@
+{
+"name": "eventhub-planner-desktop",
+"private": true,
+"version": "2.0.0",
+"type": "module",
+"main": "electron/main.cjs",
+"scripts": {
+"dev": "vite",
+"build": "vite build",
+"build:exe": "vite build && electron-builder --win"
+},
+"dependencies": {
+"firebase": "^11.0.0",
+"lucide-react": "^0.460.0",
+"react": "^18.3.1",
+"react-dom": "^18.3.1"
+},
+"devDependencies": {
+"@types/react": "^18.3.1",
+"@types/react-dom": "^18.3.1",
+"@vitejs/plugin-react": "^4.3.3",
+"autoprefixer": "^10.4.20",
+"electron": "^33.0.0",
+"electron-builder": "^25.1.8",
+"postcss": "^8.4.47",
+"tailwindcss": "^3.4.14",
+"vite": "^5.4.10"
+},
+"build": {
+"appId": "com.eventhub.planner",
+"productName": "EventHub Planner",
+"directories": {
+"output": "release"
+},
+"win": {
+"target": "nsis"
+}
+}
+}
