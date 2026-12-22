@@ -1,4 +1,4 @@
-name: Build Windows EXE
+import React...
 
 on:
   workflow_dispatch:
