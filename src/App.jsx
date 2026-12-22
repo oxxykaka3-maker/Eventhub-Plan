@@ -4,11 +4,22 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from 'firebase/firestore';
 
-const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
+const rawFirebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+const hasFirebaseConfig = Boolean(rawFirebaseConfig && rawFirebaseConfig.apiKey && rawFirebaseConfig.projectId);
+
+let auth = null;
+let db = null;
+if (hasFirebaseConfig) {
+  try {
+    const app = initializeApp(rawFirebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+  } catch (e) {
+    console.warn('Firebase init failed, fallback to localStorage:', e);
+  }
+}
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+const LOCAL_PLANNER_KEY = `eventhub_planner_pins_${appId}`;
 
 const getCurrentYear = () => new Date().getFullYear();
 
@@ -1318,7 +1329,6 @@ const monthActiveColors = [
 ];
 
 const MonthCalendarGrid = ({ year, monthIndex, events, isDarkMode, onDayClick, pinnedEvents = [] }) => {
-  // Daftar mapping warna tĩnh agar sinkron dengan daftar acara di bawah
   const staticColorsList = [
     { bg: 'bg-red-100 dark:bg-red-900/40', text: 'text-red-800 dark:text-red-300', border: 'border-red-300 dark:border-red-700/50', icon: 'text-red-500 fill-red-500' },
     { bg: 'bg-orange-100 dark:bg-orange-900/40', text: 'text-orange-800 dark:text-orange-300', border: 'border-orange-300 dark:border-orange-700/50', icon: 'text-orange-500 fill-orange-500' },
@@ -1336,10 +1346,9 @@ const MonthCalendarGrid = ({ year, monthIndex, events, isDarkMode, onDayClick, p
     { bg: 'bg-rose-100 dark:bg-rose-900/40', text: 'text-rose-800 dark:text-rose-300', border: 'border-rose-300 dark:border-rose-700/50', icon: 'text-rose-500 fill-rose-500' }
   ];
 
-  // Hitung jumlah hari dalam bulan tersebut
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
   const firstDayOfMonth = new Date(year, monthIndex, 1).getDay();
-  const startingDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1; // Set Senin sbg hari pertama
+  const startingDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
   
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
   const weekDays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
@@ -1350,7 +1359,6 @@ const MonthCalendarGrid = ({ year, monthIndex, events, isDarkMode, onDayClick, p
         ? 'bg-slate-900/80 border-slate-800 shadow-xl shadow-black/20' 
         : 'bg-white border-slate-100 shadow-xl shadow-slate-200/50'
     }`}>
-      {/* Header Hari */}
       <div className="grid grid-cols-7 gap-2 sm:gap-4 mb-2">
         {weekDays.map(day => (
           <div key={day} className={`text-center text-[10px] font-bold tracking-widest uppercase ${
@@ -1361,40 +1369,33 @@ const MonthCalendarGrid = ({ year, monthIndex, events, isDarkMode, onDayClick, p
         ))}
       </div>
 
-      {/* Grid Tanggal */}
       <div className="grid grid-cols-7 gap-2 sm:gap-4">
-        {/* Kolom kosong sebelum tanggal 1 */}
         {Array.from({ length: startingDay }).map((_, i) => (
           <div key={`empty-${i}`} className="h-10 sm:h-12"></div>
         ))}
         
         {days.map(day => {
-          // Cari acara di tanggal ini
           const eventsOnThisDay = events.filter(e => parseInt(e.date.match(/\d+/)?.[0] || '0', 10) === day);
           const hasEvents = eventsOnThisDay.length > 0;
           
-          // Cari acara yang di-pin di tanggal ini
           const pinnedEventsOnThisDay = eventsOnThisDay.filter(e => pinnedEvents.includes(e.id));
           const hasPinnedEvent = pinnedEventsOnThisDay.length > 0;
           const firstPinnedEvent = hasPinnedEvent ? pinnedEventsOnThisDay[0] : null;
           
           const isWeekend = (startingDay + day - 1) % 7 >= 5;
           
-          // Penentuan Gaya (Styling)
           let buttonClasses = `relative flex items-center justify-center h-10 sm:h-12 w-full rounded-lg text-sm sm:text-base transition-all duration-200 group `;
           let textClasses = '';
           let iconClasses = '';
 
           if (hasEvents) {
             if (hasPinnedEvent) {
-              // Jika di-pin: Samakan warnanya dengan lencana acara tersebut
               const colorIndex = firstPinnedEvent.id % 14; 
               const colorSet = staticColorsList[colorIndex];
               buttonClasses += `${colorSet.bg} ${colorSet.border} border hover:opacity-80 shadow-sm cursor-pointer `;
               textClasses = `${colorSet.text} font-bold`;
               iconClasses = `${colorSet.icon} transition-transform group-hover:scale-110`;
             } else {
-              // Jika normal (ada acara tapi tidak di-pin)
               buttonClasses += isDarkMode 
                 ? 'bg-slate-800/80 hover:bg-indigo-600 hover:shadow-md cursor-pointer '
                 : 'bg-indigo-50 hover:bg-indigo-500 hover:shadow-md cursor-pointer ';
@@ -1403,7 +1404,6 @@ const MonthCalendarGrid = ({ year, monthIndex, events, isDarkMode, onDayClick, p
                 : (isDarkMode ? 'text-slate-200 group-hover:text-white font-bold' : 'text-indigo-900 group-hover:text-white font-bold');
             }
           } else {
-            // Jika kosong
             buttonClasses += isDarkMode ? 'cursor-not-allowed ' : 'cursor-not-allowed ';
             textClasses = isDarkMode ? 'text-slate-600/50' : 'text-slate-300';
           }
@@ -1416,17 +1416,13 @@ const MonthCalendarGrid = ({ year, monthIndex, events, isDarkMode, onDayClick, p
               className={buttonClasses}
               title={hasEvents ? `Lihat acara tanggal ${day}` : `Kosong`}
             >
-              {/* Bungkus Flex menyamping agar Pin berada di sebelah angka */}
               <div className="flex items-center gap-1.5 z-10">
                 <span className={`${textClasses} transition-colors`}>{day}</span>
-                
-                {/* Indikator PIN (Sebelah kanan angka) */}
                 {hasPinnedEvent && (
                   <Pin className={`w-3.5 h-3.5 ${iconClasses}`} />
                 )}
               </div>
               
-              {/* Indikator Titik Biasa (Di bawah angka, hanya jika tidak di-pin) */}
               {hasEvents && !hasPinnedEvent && (
                 <div className={`absolute bottom-1.5 sm:bottom-2 w-1.5 h-1.5 rounded-full transition-colors ${
                   isDarkMode ? 'bg-indigo-400 group-hover:bg-white' : 'bg-indigo-500 group-hover:bg-white'
@@ -1827,9 +1823,16 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [showAllYear, setShowAllYear] = useState(false);
-  const [showCalendar, setShowCalendar] = useState(false); // Default hide
+  const [showCalendar, setShowCalendar] = useState(false);
   const [showPlanner, setShowPlanner] = useState(false);
-  const [pinnedEvents, setPinnedEvents] = useState([]);
+  const [pinnedEvents, setPinnedEvents] = useState(() => {
+    try {
+      const saved = localStorage.getItem(LOCAL_PLANNER_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [user, setUser] = useState(null);
 
   const [expandedMonths, setExpandedMonths] = useState([]);
@@ -1841,11 +1844,16 @@ export default function App() {
   };
 
   useEffect(() => {
+    if (!hasFirebaseConfig || !auth) return;
     const initAuth = async () => {
-      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-        await signInWithCustomToken(auth, __initial_auth_token);
-      } else {
-        await signInAnonymously(auth);
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (e) {
+        console.warn('Auth skipped in offline/desktop mode:', e);
       }
     };
     initAuth();
@@ -1854,7 +1862,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!hasFirebaseConfig || !db || !user) return;
     
     const plannerRef = collection(db, 'artifacts', appId, 'users', user.uid, 'planner');
     const unsubscribe = onSnapshot(
@@ -1880,15 +1888,29 @@ export default function App() {
   const eventDatabase = useMemo(() => getFullEvents(currentYear), [currentYear]);
 
   const togglePin = async (eventId) => {
-    if (!user) return;
-    const docRef = doc(db, 'artifacts', appId, 'users', user.uid, 'planner', eventId.toString());
-    
-    if (pinnedEvents.includes(eventId)) {
-      setPinnedEvents(prev => prev.filter(id => id !== eventId));
-      try { await deleteDoc(docRef); } catch (error) { console.error(error); }
-    } else {
-      setPinnedEvents(prev => [...prev, eventId]);
-      try { await setDoc(docRef, { savedAt: new Date().toISOString() }); } catch (error) { console.error(error); }
+    const exists = pinnedEvents.includes(eventId);
+    const nextPins = exists
+      ? pinnedEvents.filter(id => id !== eventId)
+      : [...pinnedEvents, eventId];
+
+    setPinnedEvents(nextPins);
+    try {
+      localStorage.setItem(LOCAL_PLANNER_KEY, JSON.stringify(nextPins));
+    } catch (e) {
+      console.warn('Failed to save planner to localStorage:', e);
+    }
+
+    if (hasFirebaseConfig && db && user) {
+      const docRef = doc(db, 'artifacts', appId, 'users', user.uid, 'planner', eventId.toString());
+      try {
+        if (exists) {
+          await deleteDoc(docRef);
+        } else {
+          await setDoc(docRef, { savedAt: new Date().toISOString() });
+        }
+      } catch (error) {
+        console.error(error);
+      }
     }
   };
 
@@ -2015,10 +2037,7 @@ export default function App() {
                 }`} />
               </div>
 
-              {/* Action Buttons (Country Filter Removed) */}
               <div className="flex gap-4 shrink-0 justify-end ml-auto">
-                
-                {/* WhatsApp Community Button */}
                 <a
                   href="https://chat.whatsapp.com/JsXK1fNRSFKE1bQfYlGimt"
                   target="_blank"
@@ -2168,7 +2187,6 @@ export default function App() {
                     )}
                   </div>
                   
-                  {/* Container Kalender yang bisa disembunyikan */}
                   {!searchQuery && showCalendar && (
                     <div className="mb-8 animate-in fade-in slide-in-from-top-4 duration-300">
                       <MonthCalendarGrid 
